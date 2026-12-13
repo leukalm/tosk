@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/leukalm/tosk/internal/config"
 )
@@ -85,13 +86,18 @@ func (e *Engine) allocatePort(ctx context.Context, c *Target, def config.Var) (s
 	return "", fmt.Errorf("no free port in %d-%d", base, base+size-1)
 }
 
+// portFree reports whether nothing accepts connections on the port. It
+// connects rather than test-listens: on macOS a listen on 127.0.0.1 succeeds
+// next to a server on 0.0.0.0, ::1 or ::. The timeout only matters on
+// Windows, where a refused loopback connection is retried for about 2s.
 func portFree(ctx context.Context, port int) bool {
-	var lc net.ListenConfig
-	l, err := lc.Listen(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(port))
-	if err != nil {
-		return false
+	d := net.Dialer{Timeout: 250 * time.Millisecond}
+	for _, host := range []string{"127.0.0.1", "::1"} {
+		if c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port))); err == nil {
+			c.Close()
+			return false
+		}
 	}
-	l.Close()
 	return true
 }
 
