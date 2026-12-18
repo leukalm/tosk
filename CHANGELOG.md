@@ -12,6 +12,7 @@ All notable changes to Tosk are listed here. The format follows [Keep a Changelo
 
 - A profile `replace` step on a file that the base config also changes with `replace` is now added. Before, it took the place of the first base `replace` on that file. `skip` now drops only the `replace` step it names, and `tosk run` can run each one.
 - Two worktrees added at the same time no longer get the same `index` or `port`: allocations now compare against the worktree list read under the lock.
+- A `copy` that fails halfway (full disk, read error, error on close) no longer leaves a truncated file that later syncs skip: the partial file is removed, and the next `tosk sync` copies it again.
 - `tosk init` adds Tosk right after the shebang of an existing `post-checkout` script, or at its top when it has none (`.husky/post-checkout`). Appended, it never ran after a final `exit` or `exec`. A hook for another interpreter (`node`, `python`…) is no longer broken by a shell block: Tosk leaves it untouched and prints the lines to add. An existing entry is not moved.
 
 ## [0.2.0] - 2026-11-14

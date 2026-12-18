@@ -189,11 +189,31 @@ func copyEntry(r roots, name string, info fs.FileInfo) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
+	if err := fill(r.wt, name, out, in); err != nil {
 		return 0, err
 	}
-	return 1, out.Close()
+	return 1, nil
+}
+
+// fill copies in to out, a file this call just created as name in root
+// with O_EXCL, and closes it. When the copy or the close fails, it removes
+// name: copy leaves existing files alone, so a truncated file would never
+// be repaired. Removing is safe because O_EXCL guarantees the file is ours.
+//
+// A process killed during the copy still leaves a partial file. Covering
+// that needs writing to a temporary name and renaming it into place,
+// without replacing anything that appeared meanwhile.
+func fill(root *os.Root, name string, out io.WriteCloser, in io.Reader) error {
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		_ = root.Remove(name)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		_ = root.Remove(name)
+		return err
+	}
+	return nil
 }
 
 func (e *Engine) stepLink(c *Target, r roots, s config.Step) error {
