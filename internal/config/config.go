@@ -56,9 +56,8 @@ func (r *ProfileRules) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// Phases holds the steps of each lifecycle phase. A nil slice means the
-// phase was not declared, which matters for `remove` (defaults to the
-// reverse of `create`).
+// Phases holds the steps of each lifecycle phase. An undeclared `remove`
+// runs no step: removing a worktree then only removes its links.
 type Phases struct {
 	Create []Step `yaml:"create"`
 	Sync   []Step `yaml:"sync"`
@@ -143,8 +142,14 @@ type Step struct {
 }
 
 // Name identifies a step, e.g. "link:node_modules". It is what `skip` and
-// `tosk run` refer to.
+// `tosk run` refer to, and a profile step replaces the base step with the
+// same name. A replace step also carries its pattern
+// ("replace:.env:^PORT=.*"), so that several replace steps on one file
+// stay distinct.
 func (s Step) Name() string {
+	if s.Kind == Replace {
+		return string(s.Kind) + ":" + s.File + ":" + s.Match
+	}
 	arg := s.Arg
 	if arg == "" {
 		arg = s.File

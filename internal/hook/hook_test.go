@@ -82,9 +82,90 @@ func TestInstallChains(t *testing.T) {
 	if r, err := s.Install(""); err != nil || r != Chained {
 		t.Fatalf("install: %v, %v", r, err)
 	}
-	data := readFile(t, s.File)
-	if !strings.HasPrefix(data, "#!/bin/sh\necho existing\n") || !Installed(data) || strings.Contains(data, "-x") {
-		t.Errorf("unexpected script:\n%s", data)
+	// The block goes right after the shebang, before the user's commands.
+	if got, want := readFile(t, s.File), "#!/bin/sh\n"+block("")+"\necho existing"; got != want {
+		t.Errorf("script:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A script that ends with exit or exec still runs Tosk, before its own
+// commands.
+func TestInstallRunsBeforeExit(t *testing.T) {
+	cases := map[string]struct{ script, out string }{
+		"exit": {"#!/bin/sh\necho user\nexit 0\n", "called hook post-checkout a b c\nuser"},
+		"exec": {"#!/usr/bin/env bash\nexec echo user\n", "called hook post-checkout a b c\nuser"},
+		"-e":   {"#!/bin/sh -e\necho user\n", "called hook post-checkout a b c\nuser"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			s := Setup{Manager: Plain, File: filepath.Join(dir, "post-checkout"), HooksDir: dir}
+			writeFile(t, s.File, c.script)
+			if r, err := s.Install(fakeTosk(t, dir)); err != nil || r != Chained {
+				t.Fatalf("install: %v, %v", r, err)
+			}
+			if out := runHook(t, s.File); out != c.out {
+				t.Errorf("out = %q, want %q", out, c.out)
+			}
+		})
+	}
+}
+
+// A hook for another interpreter would break with a sh block: it is left as
+// is, and the user is told what to add.
+func TestInstallScriptManual(t *testing.T) {
+	for _, script := range []string{
+		"#!/usr/bin/env node\nconsole.log('hi')\n",
+		"#!/usr/bin/python3\nprint('hi')\n",
+	} {
+		dir := t.TempDir()
+		s := Setup{Manager: Plain, File: filepath.Join(dir, "post-checkout"), HooksDir: dir}
+		writeFile(t, s.File, script)
+		if r, err := s.Install("/abs/tosk"); err != nil || r != Manual {
+			t.Errorf("%q: %v, %v", script, r, err)
+		}
+		if got := readFile(t, s.File); got != script {
+			t.Errorf("hook was modified:\n%s", got)
+		}
+		if steps := s.ManualSteps("/abs/tosk"); !strings.Contains(steps, block("/abs/tosk")) {
+			t.Errorf("manual steps: %s", steps)
+		}
+	}
+}
+
+// A block installed before Tosk put it first is rewritten where it is.
+func TestInstallKeepsExistingBlock(t *testing.T) {
+	dir := t.TempDir()
+	s := Setup{Manager: Plain, File: filepath.Join(dir, "post-checkout"), HooksDir: dir}
+	writeFile(t, s.File, "#!/bin/sh\necho user\n\n"+block("/old/tosk"))
+	if r, err := s.Install("/old/tosk"); err != nil || r != Present {
+		t.Fatalf("same path: %v, %v", r, err)
+	}
+	if r, err := s.Install("/new/tosk"); err != nil || r != Updated {
+		t.Fatalf("new path: %v, %v", r, err)
+	}
+	if got, want := readFile(t, s.File), "#!/bin/sh\necho user\n\n"+block("/new/tosk"); got != want {
+		t.Errorf("script:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestShellShebang(t *testing.T) {
+	cases := map[string]bool{
+		"#!/bin/sh\n":                  true,
+		"#!/bin/sh -e\n":               true,
+		"#! /bin/bash\n":               true,
+		"#!/usr/bin/env sh\n":          true,
+		"#!/usr/bin/env -S bash -eu\n": true,
+		"#!/bin/sh\r\n":                true,
+		"#!/usr/bin/env node\n":        false,
+		"#!/usr/bin/python3\n":         false,
+		"#!/bin/zsh\n":                 false,
+		"#!\n":                         false,
+	}
+	for script, want := range cases {
+		if got := shellShebang(script); got != want {
+			t.Errorf("shellShebang(%q) = %v", script, got)
+		}
 	}
 }
 
@@ -96,9 +177,9 @@ func TestVersionedScriptHasNoMachinePath(t *testing.T) {
 	if r, err := s.Install("/Users/me/go/bin/tosk"); err != nil || r != Chained {
 		t.Fatalf("install: %v, %v", r, err)
 	}
-	data := readFile(t, s.File)
-	if strings.Contains(data, "/Users/me") || !strings.HasPrefix(data, "npm run check\n") || !Installed(data) {
-		t.Errorf("unexpected .husky/post-checkout:\n%s", data)
+	// No shebang (Husky sources the file with sh): the block goes first.
+	if got, want := readFile(t, s.File), block("")+"\nnpm run check\n"; got != want {
+		t.Errorf(".husky/post-checkout:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -148,30 +229,47 @@ func TestInstallLefthookManual(t *testing.T) {
 		if got := readFile(t, filepath.Join(main, name)); got != content {
 			t.Errorf("%s was modified:\n%s", name, got)
 		}
-		if !strings.Contains(s.ManualSteps(), "tosk hook post-checkout {1} {2} {3}") {
-			t.Errorf("manual steps: %s", s.ManualSteps())
+		if !strings.Contains(s.ManualSteps(""), "tosk hook post-checkout {1} {2} {3}") {
+			t.Errorf("manual steps: %s", s.ManualSteps(""))
 		}
 	}
 }
 
-// The generated block must be valid sh and call the quoted absolute path.
-func TestBlockRuns(t *testing.T) {
+// fakeTosk writes a tosk binary that echoes its arguments, in a directory
+// whose name needs quoting.
+func fakeTosk(t *testing.T, dir string) string {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("needs sh")
 	}
-	dir := t.TempDir()
 	exe := filepath.Join(dir, "it's a dir", "tosk")
 	writeFile(t, exe, "#!/bin/sh\necho called \"$@\"\n")
 	if err := os.Chmod(exe, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	return exe
+}
+
+// runHook runs a hook script the way git does, through its shebang.
+func runHook(t *testing.T, script string) string {
+	t.Helper()
+	out, err := exec.Command(script, "a", "b c").CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// The generated block must be valid sh and call the quoted absolute path.
+func TestBlockRuns(t *testing.T) {
+	dir := t.TempDir()
+	exe := fakeTosk(t, dir)
 	s := Setup{Manager: Plain, File: filepath.Join(dir, "post-checkout"), HooksDir: dir}
 	if _, err := s.Install(exe); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command("sh", s.File, "a", "b c").CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "called hook post-checkout a b c" {
-		t.Errorf("out = %q, err = %v", out, err)
+	if out := runHook(t, s.File); out != "called hook post-checkout a b c" {
+		t.Errorf("out = %q", out)
 	}
 }
 

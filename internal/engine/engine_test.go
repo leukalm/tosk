@@ -317,6 +317,64 @@ func TestRemoveAndRunStep(t *testing.T) {
 	}
 }
 
+// Several replace steps on one file are distinct steps: a profile replace on
+// the same file is added, not swapped for a base one, and `skip` and
+// `tosk run` pick a single one by its pattern.
+func TestReplaceStepsOnOneFile(t *testing.T) {
+	main := newRepo(t)
+	write(t, filepath.Join(main, config.FileName), `
+vars:
+  port: { provider: port, base: 18100, range: 50 }
+  db:   "app_{{slug}}"
+
+profile:
+  agent: "branch matches '^agent/'"
+  lean:  "branch matches '^lean/'"
+
+create:
+  - copy: .env
+  - replace: { file: .env, match: "^PORT=.*", with: "PORT={{port}}" }
+  - replace: { file: .env, match: "^DB_NAME=.*", with: "DB_NAME={{db}}" }
+
+profiles:
+  agent:
+    create:
+      - replace: { file: .env, match: "^REDIS_URL=.*", with: "REDIS_URL=redis://localhost/{{index}}" }
+  lean:
+    create:
+      - skip: ["replace:.env:^DB_NAME=.*"]
+`)
+	write(t, filepath.Join(main, ".env"), "PORT=8080\nDB_NAME=app\nREDIS_URL=redis://localhost/0\n")
+	gitCmd(t, main, "worktree", "add", "-q", "../bot", "-b", "agent/bot")
+	gitCmd(t, main, "worktree", "add", "-q", "../thin", "-b", "lean/thin")
+
+	e, out := newEngine(t, main)
+	if err := e.SyncAll(t.Context()); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+
+	bot := worktree(t, e, "bot")
+	st := loadState(t, bot.Path)
+	want := "PORT=" + st.Vars["port"] + "\nDB_NAME=app_agent_bot\nREDIS_URL=redis://localhost/" + strconv.Itoa(st.Index) + "\n"
+	if got := read(t, filepath.Join(bot.Path, ".env")); got != want {
+		t.Errorf("agent .env = %q, want %q (all three replace steps must apply)", got, want)
+	}
+
+	thin := worktree(t, e, "thin").Path
+	want = "PORT=" + loadState(t, thin).Vars["port"] + "\nDB_NAME=app\nREDIS_URL=redis://localhost/0\n"
+	if got := read(t, filepath.Join(thin, ".env")); got != want {
+		t.Errorf("lean .env = %q, want %q (skip must drop only the DB_NAME step)", got, want)
+	}
+
+	write(t, filepath.Join(bot.Path, ".env"), "PORT=1\nDB_NAME=x\nREDIS_URL=y\n")
+	if err := e.RunStep(t.Context(), bot, "replace:.env:^DB_NAME=.*"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(bot.Path, ".env")); got != "PORT=1\nDB_NAME=app_agent_bot\nREDIS_URL=y\n" {
+		t.Errorf(".env after tosk run = %q (only the DB_NAME step must run)", got)
+	}
+}
+
 func TestFailingStepIsRetried(t *testing.T) {
 	main := newRepo(t)
 	write(t, filepath.Join(main, config.FileName), "create:\n  - run: echo a >> run.log\n  - run: test -f go\n  - run: echo b >> run.log\n")
@@ -472,5 +530,23 @@ func TestPostCreateEvent(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(worktree(t, e, "one").Path, "event.txt")); got != "app_feat_one\n" {
 		t.Errorf("event.txt = %q", got)
+	}
+}
+
+// Inside a hook git sets GIT_DIR and related variables. They must not reach
+// `git hook run -h`: with a GIT_DIR that names no repository, git prints a
+// fatal error instead of the usage, and --allow-unknown-hook-name is missed.
+func TestHookRunHelpIgnoresHookEnv(t *testing.T) {
+	v, err := git.GetVersion(t.Context())
+	if err != nil || !v.AtLeast(2, 36) {
+		t.Skip("`git hook run` needs git 2.36")
+	}
+	t.Chdir(newRepo(t))
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX"} {
+		t.Setenv(k, missing)
+	}
+	if out := hookRunHelp(t.Context()); !strings.Contains(out, "git hook run") {
+		t.Errorf("git hook run -h printed %q, want its usage", out)
 	}
 }

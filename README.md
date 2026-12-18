@@ -49,8 +49,10 @@ tosk init
 This writes a `.tosk.yml` you commit, and registers Tosk on the repository's `post-checkout` hook, through the hook manager you already use:
 
 - **Lefthook**: a `tosk` command is added to the `post-checkout` hook in `lefthook.yml`, then `lefthook install` is run. If your config already has a `post-checkout` hook, or is TOML or JSON, Tosk leaves it untouched and prints the lines to add.
-- **Husky**: Tosk is appended to `.husky/post-checkout`, which you commit. The starter `.tosk.yml` also copies `.husky/_` into each new worktree: Husky's generated hooks are gitignored, and without them git runs no hook for a worktree added *from* that worktree.
-- **Plain hooks**: Tosk is appended to the existing `post-checkout` script, or creates it.
+- **Husky**: Tosk is added at the top of `.husky/post-checkout`, which you commit. The starter `.tosk.yml` also copies `.husky/_` into each new worktree: Husky's generated hooks are gitignored, and without them git runs no hook for a worktree added *from* that worktree.
+- **Plain hooks**: Tosk is added to the existing `post-checkout` script, right after its `sh` or `bash` shebang, or creates it. A hook written for another interpreter (`node`, `python`…) is left untouched, and Tosk prints the lines to add.
+
+Tosk goes before your own commands, so that they find the files it prepares, and a final `exit` or `exec` cannot skip it. An entry installed by an earlier version stays where it is.
 
 Entries in committed files call `tosk` through `PATH`, and do nothing for teammates who have not installed it. `tosk doctor` checks that the hook is registered and active.
 
@@ -116,7 +118,7 @@ Your own variables are plain strings with `{{…}}` interpolation, or come from 
 | `run` | `sh` command in the worktree, variables in env (`TOSK_PORT`, `TOSK_DB`…). Output is shown only on failure. | `once` (default) or `always` |
 | `skip` | In a profile: drop a step from the base config. | |
 
-In a `run` line, `{{name}}` is passed to the shell as a quoted reference to its environment variable (`"${TOSK_NAME}"`), never as text: a branch called `x;rm -rf ~` stays an argument. In `replace`, values match and are inserted literally. File steps cannot read or write outside the worktree, even through a symlink.
+In a `run` line, `{{name}}` is passed to the shell as a quoted reference to its environment variable (`"${TOSK_NAME}"`), never as text: a branch called `x;rm -rf ~` stays an argument. So never put `{{name}}` inside single quotes, where the shell expands nothing (`psql -c 'CREATE DATABASE {{db}}'` passes the literal text `CREATE DATABASE "${TOSK_DB}"`): use double quotes, `psql -c "CREATE DATABASE {{db}}"`, or leave the placeholder unquoted. In `replace`, values match and are inserted literally. File steps cannot read or write outside the worktree, even through a symlink.
 
 Every step accepts `when:` with a small expression language (`exists()`, `branch matches`, `profile ==`). Copied files must be gitignored, otherwise `git worktree remove` will refuse to delete a "dirty" worktree.
 
@@ -225,7 +227,7 @@ If you create worktrees for branches you do not trust (fork pull requests, agent
 
 ## Status
 
-Beta (0.1). The core (`sync`, `add`, `rm`, steps, providers, profiles, Husky and Lefthook integration) works and is tested on macOS; Linux and Windows pass the test suite in CI but have not been used for real yet. `tosk watch` is not implemented. The configuration format may still change before 1.0: see [CHANGELOG.md](CHANGELOG.md).
+Beta. The core (`sync`, `add`, `rm`, steps, providers, profiles, Husky and Lefthook integration) works and is tested on macOS; Linux and Windows pass the test suite in CI but have not been used for real yet. `tosk watch` is not implemented. The configuration format may still change before 1.0: see [CHANGELOG.md](CHANGELOG.md).
 
 ## Name
 
