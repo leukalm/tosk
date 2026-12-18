@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -96,7 +97,7 @@ type Result int
 
 const (
 	Created Result = iota // new hook script
-	Chained               // added after an existing script or config
+	Chained               // added to an existing script or config
 	Updated               // the Tosk entry was there and has been rewritten
 	Present               // already installed and current
 	Manual                // the user must add the entry: see ManualSteps
@@ -105,13 +106,18 @@ const (
 // Install registers Tosk. exe is the absolute path of the tosk binary,
 // empty to rely on PATH; it is ignored for versioned files.
 func (s Setup) Install(exe string) (Result, error) {
-	if s.Versioned {
-		exe = ""
-	}
 	if s.Manager == Lefthook {
 		return s.installLefthook()
 	}
-	return installScript(s.File, block(exe))
+	return installScript(s.File, s.block(exe))
+}
+
+// block is the Tosk block for this setup's script.
+func (s Setup) block(exe string) string {
+	if s.Versioned {
+		exe = ""
+	}
+	return block(exe)
 }
 
 // block returns the lines added to a post-checkout script.
@@ -141,13 +147,18 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-func installScript(path, want string) (Result, error) {
-	data, err := os.ReadFile(path)
+// installScript writes the Tosk block into the hook script file. An
+// existing block is rewritten in place. Otherwise the block goes first, right
+// after a sh or bash shebang: appended, it would never run after a final
+// `exit` or `exec`, and the user's commands may need the files Tosk sets up.
+// A script for another interpreter (node, python…) is left to the user.
+func installScript(file, want string) (Result, error) {
+	data, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			return 0, err
 		}
-		return Created, os.WriteFile(path, []byte("#!/bin/sh\n"+want), 0o755)
+		return Created, os.WriteFile(file, []byte("#!/bin/sh\n"+want), 0o755)
 	}
 	if err != nil {
 		return 0, err
@@ -165,15 +176,50 @@ func installScript(path, want string) (Result, error) {
 		content = content[:i] + want + content[j:]
 		result = Updated
 	} else {
-		if content != "" && !strings.HasSuffix(content, "\n") {
-			content += "\n"
+		head, rest := "", content
+		if strings.HasPrefix(content, "#!") {
+			if !shellShebang(content) {
+				return Manual, nil
+			}
+			head, rest, _ = strings.Cut(content, "\n")
+			head += "\n"
 		}
-		content += "\n" + want
+		content = head + want
+		if rest != "" {
+			content += "\n" + rest
+		}
 	}
-	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+	if err := os.WriteFile(file, []byte(content), 0o755); err != nil {
 		return 0, err
 	}
-	return result, os.Chmod(path, 0o755)
+	return result, os.Chmod(file, 0o755)
+}
+
+// shellShebang reports whether the first line of script is a shebang that
+// runs sh or bash, directly (`#!/bin/sh -e`) or through env
+// (`#!/usr/bin/env bash`).
+func shellShebang(script string) bool {
+	line, _, _ := strings.Cut(script, "\n")
+	fields := strings.Fields(strings.TrimPrefix(line, "#!"))
+	if len(fields) == 0 {
+		return false
+	}
+	interp := fields[0]
+	if path.Base(interp) == "env" {
+		interp = ""
+		for _, f := range fields[1:] {
+			// Skip env's options (-S, -i) and variable assignments.
+			if !strings.HasPrefix(f, "-") && !strings.Contains(f, "=") {
+				interp = f
+				break
+			}
+		}
+	}
+	switch path.Base(interp) {
+	case "sh", "bash":
+		return true
+	}
+	return false
 }
 
 // lefthookCommand is the Tosk command in the Lefthook config. {1} {2} {3}
@@ -213,8 +259,13 @@ func (s Setup) installLefthook() (Result, error) {
 	return Chained, os.WriteFile(s.File, []byte(content), info.Mode().Perm())
 }
 
-// ManualSteps explains what to add by hand when Install returns Manual.
-func (s Setup) ManualSteps() string {
+// ManualSteps explains what to add by hand when Install returns Manual. exe
+// is the path given to Install.
+func (s Setup) ManualSteps(exe string) string {
+	if s.Manager != Lefthook {
+		return "it is not a sh or bash script. Add the equivalent of these sh lines " +
+			"to it, where they run on every checkout:\n\n" + s.block(exe)
+	}
 	return fmt.Sprintf(`add this command to the post-checkout hook in %s, then run `+"`lefthook install`"+`:
 
 post-checkout:
