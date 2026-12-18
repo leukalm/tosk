@@ -7,6 +7,7 @@ All notable changes to Tosk are listed here. The format follows [Keep a Changelo
 ### Fixed
 
 - Two worktrees added at the same time no longer get the same `index` or `port`: allocations now compare against the worktree list read under the lock.
+- A `copy` that fails halfway (full disk, read error, error on close) no longer leaves a truncated file that later syncs skip: the partial file is removed, and the next `tosk sync` copies it again.
 
 ## [0.2.0] - 2026-11-14
 
