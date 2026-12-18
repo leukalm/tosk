@@ -118,7 +118,7 @@ Your own variables are plain strings with `{{…}}` interpolation, or come from 
 | `run` | `sh` command in the worktree, variables in env (`TOSK_PORT`, `TOSK_DB`…). Output is shown only on failure. | `once` (default) or `always` |
 | `skip` | In a profile: drop a step from the base config. | |
 
-In a `run` line, `{{name}}` is passed to the shell as a quoted reference to its environment variable (`"${TOSK_NAME}"`), never as text: a branch called `x;rm -rf ~` stays an argument. In `replace`, values match and are inserted literally. File steps cannot read or write outside the worktree, even through a symlink.
+In a `run` line, `{{name}}` is passed to the shell as a quoted reference to its environment variable (`"${TOSK_NAME}"`), never as text: a branch called `x;rm -rf ~` stays an argument. So never put `{{name}}` inside single quotes, where the shell expands nothing (`psql -c 'CREATE DATABASE {{db}}'` passes the literal text `CREATE DATABASE "${TOSK_DB}"`): use double quotes, `psql -c "CREATE DATABASE {{db}}"`, or leave the placeholder unquoted. In `replace`, values match and are inserted literally. File steps cannot read or write outside the worktree, even through a symlink.
 
 Every step accepts `when:` with a small expression language (`exists()`, `branch matches`, `profile ==`). Copied files must be gitignored, otherwise `git worktree remove` will refuse to delete a "dirty" worktree.
 
