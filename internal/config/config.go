@@ -143,8 +143,14 @@ type Step struct {
 }
 
 // Name identifies a step, e.g. "link:node_modules". It is what `skip` and
-// `tosk run` refer to.
+// `tosk run` refer to, and a profile step replaces the base step with the
+// same name. A replace step also carries its pattern
+// ("replace:.env:^PORT=.*"), so that several replace steps on one file
+// stay distinct.
 func (s Step) Name() string {
+	if s.Kind == Replace {
+		return string(s.Kind) + ":" + s.File + ":" + s.Match
+	}
 	arg := s.Arg
 	if arg == "" {
 		arg = s.File

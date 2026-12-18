@@ -70,7 +70,7 @@ profiles:
 
 - Built-in variables: `name` (directory), `slug` (branch, safe for identifiers), `branch`, `path`, `main` (main worktree path), `index` (0 for the main worktree, then 1, 2…), `profile`. In commands they are also `$TOSK_<NAME>`.
 - Providers: `port` (`base`, `range`), `counter` (`start`), or a script (`provider: ./alloc.sh`, called as `<script> allocate <name>` and `<script> release <name> <value>`).
-- A step's name is `<type>:<argument>` as written, before expansion: `link:node_modules`, `run:{{main}}/scripts/create-db.sh {{db}}`. `skip` and `tosk run` use these names.
+- A step's name is `<type>:<argument>` as written, before expansion: `link:node_modules`, `run:{{main}}/scripts/create-db.sh {{db}}`. For `write` the argument is the file (`write:.tosk-env`). For `replace` it is the file and the pattern: `replace:.env:^PORT=.*`. `skip` and `tosk run` use these names. A profile step with the same name as a base step replaces it.
 - `run` steps run once by default, `mode: always` reruns them on every sync. A failed step is retried on the next sync; steps before it are not rerun.
 - `when:` takes `exists('path')`, `<var> matches 'regex'`, `==`, `!=`, `!`, `&&`, `||` and parentheses.
 - `remove` is for what lives outside the worktree (databases, containers). Links are removed automatically; files go with the directory.
