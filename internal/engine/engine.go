@@ -369,6 +369,11 @@ func (e *Engine) resolveAll(ctx context.Context, only string) ([]*Target, error)
 		return nil, err
 	}
 	defer unlock()
+	// List the worktrees again now that the lock is held: one registered
+	// since the engine was built may already hold allocations.
+	if e.all, err = git.Worktrees(ctx, e.main.Path); err != nil {
+		return nil, err
+	}
 	var list []*Target
 	for _, wt := range e.all {
 		if wt.Bare || wt.Prunable || (only != "" && wt.Path != only) {

@@ -4,6 +4,10 @@ All notable changes to Tosk are listed here. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+### Fixed
+
+- Two worktrees added at the same time no longer get the same `index` or `port`: allocations now compare against the worktree list read under the lock.
+
 ## [0.2.0] - 2026-11-14
 
 ### Added

@@ -183,3 +183,26 @@ func TestConcurrentSyncsAllocateUniquely(t *testing.T) {
 		t.Errorf("duplicates: ports %v, counters %v, indexes %v", ports, counters, indexes)
 	}
 }
+
+// A worktree registered after the engine listed the worktrees, but
+// allocated before the engine takes the lock, must still be seen.
+func TestSyncSeesWorktreeAddedAfterListing(t *testing.T) {
+	main := newRepo(t)
+	write(t, filepath.Join(main, config.FileName), "vars:\n  port: { provider: port, base: 18300, range: 50 }\n")
+	gitCmd(t, main, "worktree", "add", "-q", "../a", "-b", "a")
+	ea, _ := newEngine(t, main) // lists main and a only
+	a := worktree(t, ea, "a")
+	gitCmd(t, main, "worktree", "add", "-q", "../b", "-b", "b")
+	eb, _ := newEngine(t, main)
+	if err := eb.SyncOne(t.Context(), worktree(t, eb, "b")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ea.SyncOne(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	sa, sb := loadState(t, a.Path), loadState(t, worktree(t, eb, "b").Path)
+	if sa.Index == sb.Index || sa.Vars["port"] == sb.Vars["port"] {
+		t.Errorf("a and b share an allocation: a index=%d port=%s, b index=%d port=%s",
+			sa.Index, sa.Vars["port"], sb.Index, sb.Vars["port"])
+	}
+}
