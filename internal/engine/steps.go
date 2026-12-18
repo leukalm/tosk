@@ -431,9 +431,8 @@ func shPath(ctx context.Context) (string, error) {
 // run`: scripts in the hooks directory, and config-based hooks on git
 // versions that support them.
 func (e *Engine) event(ctx context.Context, c *Target, name string) error {
-	v, err := git.GetVersion(ctx)
-	if err != nil || !v.AtLeast(2, 36) {
-		return nil // `git hook run` does not exist
+	if !e.hookRunSupported(ctx) {
+		return nil
 	}
 	args := append([]string{"hook", "run", "--ignore-missing"}, e.hookRunFlags(ctx)...)
 	cmd := exec.CommandContext(ctx, "git", append(args, name)...)
@@ -444,6 +443,21 @@ func (e *Engine) event(ctx context.Context, c *Target, name string) error {
 		return fmt.Errorf("%s hook: %w", name, err)
 	}
 	return nil
+}
+
+// gitVersion reads the version of the git binary. Tests replace it to count
+// the calls.
+var gitVersion = git.GetVersion
+
+// hookRunSupported reports whether git has `git hook run` (git 2.36+). A
+// version that cannot be read counts as too old. The answer is computed once
+// per engine.
+func (e *Engine) hookRunSupported(ctx context.Context) bool {
+	e.hookSupportOnce.Do(func() {
+		v, err := gitVersion(ctx)
+		e.hookSupported = err == nil && v.AtLeast(2, 36)
+	})
+	return e.hookSupported
 }
 
 // hookRunFlags returns the extra flags `git hook run` needs for Tosk's own

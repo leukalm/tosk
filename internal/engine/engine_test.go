@@ -532,3 +532,27 @@ func TestPostCreateEvent(t *testing.T) {
 		t.Errorf("event.txt = %q", got)
 	}
 }
+
+// The git version decides whether `git hook run` exists. It is read once
+// per engine, not once per event.
+func TestEventReadsGitVersionOnce(t *testing.T) {
+	calls := 0
+	orig := gitVersion
+	gitVersion = func(ctx context.Context) (git.Version, error) {
+		calls++
+		return orig(ctx)
+	}
+	t.Cleanup(func() { gitVersion = orig })
+
+	main := newRepo(t)
+	write(t, filepath.Join(main, config.FileName), "vars:\n  db: \"app_{{slug}}\"\n")
+	gitCmd(t, main, "worktree", "add", "-q", "../one", "-b", "feat/one")
+	gitCmd(t, main, "worktree", "add", "-q", "../two", "-b", "feat/two")
+	e, out := newEngine(t, main)
+	if err := e.SyncAll(t.Context()); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if calls != 1 {
+		t.Errorf("git version read %d times for two created worktrees, want 1", calls)
+	}
+}
