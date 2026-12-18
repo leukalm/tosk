@@ -33,6 +33,9 @@ type Engine struct {
 
 	states map[string]*state.State
 
+	hookSupportOnce sync.Once
+	hookSupported   bool
+
 	hookFlagsOnce sync.Once
 	hookFlags     []string
 }
