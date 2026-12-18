@@ -4,6 +4,12 @@ All notable changes to Tosk are listed here. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+### Fixed
+
+- `tosk rm` honours `when:` on `remove` steps; it ran them all, whatever their condition.
+- The `port` provider no longer hands out a port a server already listens on through `0.0.0.0`, `::1` or `::` (it only noticed servers on `127.0.0.1` on macOS).
+- `tosk doctor` no longer reports two `counter` (or script provider) variables holding the same number as a duplicate: values must be unique per variable, and only ports across variables.
+
 ## [0.2.0] - 2026-11-14
 
 ### Added

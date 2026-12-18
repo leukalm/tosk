@@ -472,7 +472,7 @@ func (e *Engine) Remove(ctx context.Context, wt git.Worktree, force bool) error 
 		return fmt.Errorf("%s: %w (use --force to remove anyway)", what, err)
 	}
 	for _, s := range c.Phases.Remove {
-		if err := e.runStep(ctx, c, "remove", s, true); err != nil {
+		if err := e.runStep(ctx, c, "remove", s, false); err != nil {
 			if err := fail(s.Name(), err); err != nil {
 				return err
 			}

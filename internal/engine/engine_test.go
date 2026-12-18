@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +41,7 @@ sync:
 
 remove:
   - run: echo removed {{db}} >> ../removed.log
+  - run: { cmd: echo agent only >> ../removed.log, when: "profile == 'agent'" }
 
 profiles:
   agent:
@@ -428,6 +430,40 @@ func TestCheck(t *testing.T) {
 	}
 	if len(dup) != 1 || !strings.Contains(dup[0], "port "+port+" is allocated more than once: one:port, two:port") {
 		t.Errorf("duplicates = %q", dup)
+	}
+}
+
+// Two counters hand out the same numbers: only a value held twice for the
+// same variable is a duplicate.
+func TestCheckCountersAreSeparate(t *testing.T) {
+	main := newRepo(t)
+	write(t, filepath.Join(main, config.FileName), "vars:\n  slot: { provider: counter }\n  shard: { provider: counter }\n")
+	gitCmd(t, main, "worktree", "add", "-q", "../one", "-b", "feat/one")
+	e, out := newEngine(t, main)
+	if err := e.SyncAll(t.Context()); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if got := e.Check(t.Context()); len(got) != 0 {
+		t.Errorf("findings: %+v", got)
+	}
+}
+
+// A port is busy whatever address the server listens on.
+func TestPortFree(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:0", "0.0.0.0:0", "[::1]:0", "[::]:0"} {
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Logf("%s: %v (no IPv6?)", addr, err)
+			continue
+		}
+		port := l.Addr().(*net.TCPAddr).Port
+		if portFree(t.Context(), port) {
+			t.Errorf("port %d held on %s looks free", port, addr)
+		}
+		l.Close()
+		if !portFree(t.Context(), port) {
+			t.Errorf("port %d looks busy once %s is closed", port, addr)
+		}
 	}
 }
 

@@ -47,7 +47,9 @@ type Finding struct {
 // order.
 func (e *Engine) Check(ctx context.Context) []Finding {
 	var findings []Finding
-	held := map[string][]string{} // "<provider> <value>" -> "<worktree>:<var>"
+	// "<provider> <value>" for ports, unique across port variables;
+	// "<var> <value>" otherwise -> "<worktree>:<var>"
+	held := map[string][]string{}
 	pending := 0
 
 	varNames := make([]string, 0, len(e.cfg.Vars))
@@ -78,7 +80,10 @@ func (e *Engine) Check(ctx context.Context) []Finding {
 		}
 		for _, v := range varNames {
 			if val, ok := st.Vars[v]; ok {
-				key := e.cfg.Vars[v].Provider + " " + val
+				key := v + " " + val
+				if p := e.cfg.Vars[v].Provider; p == providerPort {
+					key = p + " " + val
+				}
 				held[key] = append(held[key], name+":"+v)
 			}
 		}
