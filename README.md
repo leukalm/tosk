@@ -227,7 +227,7 @@ If you create worktrees for branches you do not trust (fork pull requests, agent
 
 ## Status
 
-Beta (0.1). The core (`sync`, `add`, `rm`, steps, providers, profiles, Husky and Lefthook integration) works and is tested on macOS; Linux and Windows pass the test suite in CI but have not been used for real yet. `tosk watch` is not implemented. The configuration format may still change before 1.0: see [CHANGELOG.md](CHANGELOG.md).
+Beta. The core (`sync`, `add`, `rm`, steps, providers, profiles, Husky and Lefthook integration) works and is tested on macOS; Linux and Windows pass the test suite in CI but have not been used for real yet. `tosk watch` is not implemented. The configuration format may still change before 1.0: see [CHANGELOG.md](CHANGELOG.md).
 
 ## Name
 

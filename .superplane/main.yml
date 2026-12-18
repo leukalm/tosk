@@ -67,6 +67,9 @@ stages:
           agent:
             additional_instructions: Rédige en français tout ce que tu écris (analyses, plans, commentaires, titres et descriptions de PR, messages de commit). Garde le code et ses identifiants tels quels.
             model: opus
+      - id: resolve-pr-conflicts
+        name: Resolve PR conflicts
+        uses: automations/resolve-pr-conflicts.yaml
   - id: done
     name: Done
     auto_advance: true
