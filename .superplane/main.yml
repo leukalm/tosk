@@ -2,7 +2,7 @@ apiVersion: v2
 kind: Factory
 name: Tosk
 # Partie de l'export du workspace : SuperPlane exige de garder les IDs d'étapes et d'automatisations existants.
-# Ajout : modèles Claude (alias de l'abonnement : sonnet, opus, haiku, fable).
+# Ajouts : consigne de langue française et modèles Claude (alias de l'abonnement : sonnet, opus, haiku, fable).
 stages:
   - id: backlog
     name: Backlog
@@ -13,6 +13,7 @@ stages:
         uses: '@superplane/task-analysis'
         with:
           agent:
+            additional_instructions: Rédige en français tout ce que tu écris (analyses, plans, commentaires, titres et descriptions de PR, messages de commit). Garde le code et ses identifiants tels quels.
             model: sonnet
       - id: github-issues
         name: GitHub issues
@@ -28,6 +29,7 @@ stages:
         with:
           agent:
             additional_instructions: |-
+              - Rédige en français tout ce que tu écris (analyses, plans, commentaires, titres et descriptions de PR, messages de commit). Garde le code et ses identifiants tels quels.
               - Ne crée jamais de PR en brouillon.
               - Lance seulement les tests liés à ton changement.
             model: opus
@@ -41,6 +43,7 @@ stages:
         uses: '@superplane/pr-discussion'
         with:
           agent:
+            additional_instructions: Rédige en français tout ce que tu écris (analyses, plans, commentaires, titres et descriptions de PR, messages de commit). Garde le code et ses identifiants tels quels.
             model: sonnet
           pr_feedback:
             address_all_bots: true
@@ -49,6 +52,7 @@ stages:
         uses: '@superplane/pr-checks'
         with:
           agent:
+            additional_instructions: Rédige en français tout ce que tu écris (analyses, plans, commentaires, titres et descriptions de PR, messages de commit). Garde le code et ses identifiants tels quels.
             model: sonnet
           pr_feedback:
             check_names:
@@ -61,6 +65,7 @@ stages:
         uses: '@superplane/merge-confidence'
         with:
           agent:
+            additional_instructions: Rédige en français tout ce que tu écris (analyses, plans, commentaires, titres et descriptions de PR, messages de commit). Garde le code et ses identifiants tels quels.
             model: opus
   - id: done
     name: Done
