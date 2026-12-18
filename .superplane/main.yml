@@ -1,7 +1,71 @@
 apiVersion: v2
 kind: Factory
-name: tosk
+name: Tosk
+# Partie de l'export du workspace : SuperPlane exige de garder les IDs d'étapes et d'automatisations existants.
+# Ajout : modèles Claude (alias de l'abonnement : sonnet, opus, haiku, fable).
 stages:
-  - id: build
-    name: build
-    automations: []
+  - id: backlog
+    name: Backlog
+    auto_advance: true
+    automations:
+      - id: backlog
+        name: Backlog
+        uses: '@superplane/task-analysis'
+        with:
+          agent:
+            model: sonnet
+      - id: github-issues
+        name: GitHub issues
+        uses: '@superplane/intake/github-issues'
+  - id: implement
+    name: Implement
+    run: implement
+    auto_advance: true
+    automations:
+      - id: implement
+        name: Implement
+        uses: '@superplane/implement'
+        with:
+          agent:
+            additional_instructions: |-
+              - Ne crée jamais de PR en brouillon.
+              - Lance seulement les tests liés à ton changement.
+            model: opus
+            timeout: 2h
+  - id: verify
+    name: Verify
+    auto_advance: false
+    automations:
+      - id: address-pr-feedback
+        name: Address PR feedback
+        uses: '@superplane/pr-discussion'
+        with:
+          agent:
+            model: sonnet
+          pr_feedback:
+            address_all_bots: true
+      - id: fix-pull-request-checks
+        name: Fix pull request checks
+        uses: '@superplane/pr-checks'
+        with:
+          agent:
+            model: sonnet
+          pr_feedback:
+            check_names:
+              - test (windows-latest)
+              - test (ubuntu-latest)
+              - lint
+              - test (macos-latest)
+      - id: merge-confidence
+        name: Merge confidence
+        uses: '@superplane/merge-confidence'
+        with:
+          agent:
+            model: opus
+  - id: done
+    name: Done
+    auto_advance: true
+    automations:
+      - id: pr-closure
+        name: PR Closure
+        uses: '@superplane/pr-closure'
