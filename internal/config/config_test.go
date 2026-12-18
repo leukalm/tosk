@@ -29,7 +29,7 @@ func TestParseReadmeExample(t *testing.T) {
 		names = append(names, s.Name())
 	}
 	want := "copy:.env copy:config/*.local.properties link:node_modules " +
-		"template:config/application-local.properties.tpl replace:.env write:.tosk-env " +
+		"template:config/application-local.properties.tpl replace:.env:^PORT=.* write:.tosk-env " +
 		"run:./scripts/create-db.sh {{db}} run:mvn -q dependency:go-offline run:./scripts/seed.sh"
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("create steps:\n got %s\nwant %s", got, want)
@@ -108,6 +108,34 @@ func TestProfileRulesKeepFileOrder(t *testing.T) {
 	} {
 		if _, err := Parse([]byte(in)); err == nil {
 			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+// Two replace steps on one file must have distinct names, otherwise a
+// profile step overrides the wrong one and `skip` drops both.
+func TestStepName(t *testing.T) {
+	c, err := Parse([]byte(`
+create:
+  - replace: { file: .env, match: "^PORT=.*", with: "PORT={{port}}" }
+  - replace: { file: .env, match: "^DB_NAME=.*", with: "DB_NAME={{db}}" }
+  - write: { file: .tosk-env, content: x }
+  - link: node_modules
+  - run: ./scripts/create-db.sh {{db}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"replace:.env:^PORT=.*",
+		"replace:.env:^DB_NAME=.*",
+		"write:.tosk-env",
+		"link:node_modules",
+		"run:./scripts/create-db.sh {{db}}",
+	}
+	for i, s := range c.Create {
+		if got := s.Name(); got != want[i] {
+			t.Errorf("step %d: name = %q, want %q", i, got, want[i])
 		}
 	}
 }
