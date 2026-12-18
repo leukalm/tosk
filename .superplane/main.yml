@@ -1,0 +1,4 @@
+apiVersion: v2
+kind: Factory
+name: tosk
+stages: []
