@@ -453,12 +453,21 @@ func (e *Engine) event(ctx context.Context, c *Target, name string) error {
 // lists it. The answer is computed once per engine.
 func (e *Engine) hookRunFlags(ctx context.Context) []string {
 	e.hookFlagsOnce.Do(func() {
-		// -h exits 129 by design: only the text matters.
-		out, _ := exec.CommandContext(ctx, "git", "hook", "run", "-h").CombinedOutput()
-		if strings.Contains(string(out), "--allow-unknown-hook-name") ||
-			strings.Contains(string(out), "--[no-]allow-unknown-hook-name") {
+		out := hookRunHelp(ctx)
+		if strings.Contains(out, "--allow-unknown-hook-name") ||
+			strings.Contains(out, "--[no-]allow-unknown-hook-name") {
 			e.hookFlags = []string{"--allow-unknown-hook-name"}
 		}
 	})
 	return e.hookFlags
+}
+
+// hookRunHelp returns the usage text of `git hook run -h`. -h exits 129 by
+// design and git.Run returns no output on error, so the command is built
+// here, with git.CleanEnv like every git call: only the text matters.
+func hookRunHelp(ctx context.Context) string {
+	cmd := exec.CommandContext(ctx, "git", "hook", "run", "-h")
+	cmd.Env = git.CleanEnv()
+	out, _ := cmd.CombinedOutput()
+	return string(out)
 }

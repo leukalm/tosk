@@ -532,3 +532,21 @@ func TestPostCreateEvent(t *testing.T) {
 		t.Errorf("event.txt = %q", got)
 	}
 }
+
+// Inside a hook git sets GIT_DIR and related variables. They must not reach
+// `git hook run -h`: with a GIT_DIR that names no repository, git prints a
+// fatal error instead of the usage, and --allow-unknown-hook-name is missed.
+func TestHookRunHelpIgnoresHookEnv(t *testing.T) {
+	v, err := git.GetVersion(t.Context())
+	if err != nil || !v.AtLeast(2, 36) {
+		t.Skip("`git hook run` needs git 2.36")
+	}
+	t.Chdir(newRepo(t))
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX"} {
+		t.Setenv(k, missing)
+	}
+	if out := hookRunHelp(t.Context()); !strings.Contains(out, "git hook run") {
+		t.Errorf("git hook run -h printed %q, want its usage", out)
+	}
+}
