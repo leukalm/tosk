@@ -70,8 +70,6 @@ type Target struct {
 	Vars    vars.Vars
 	Profile string
 	Phases  config.Phases
-	// RemoveDeclared reports whether a remove phase is declared.
-	RemoveDeclared bool
 	// Pending lists the variables that are not allocated yet.
 	Pending []string
 
@@ -177,7 +175,7 @@ func (e *Engine) resolve(ctx context.Context, wt git.Worktree, allocate bool) (*
 	}
 	c.Profile = profile
 	v["profile"] = profile
-	c.Phases, c.RemoveDeclared = effective(e.cfg, profile)
+	c.Phases = effective(e.cfg, profile)
 
 	if err := e.resolveUserVars(ctx, c, allocate); err != nil {
 		return nil, err
@@ -234,14 +232,13 @@ func (c *Target) exprEnv() expr.Env {
 // effective merges a profile into the base phases: `skip` drops base
 // steps, a step with the same name replaces the base one, others are
 // appended.
-func effective(cfg *config.Config, profile string) (config.Phases, bool) {
+func effective(cfg *config.Config, profile string) config.Phases {
 	prof := cfg.Profiles[profile]
-	p := config.Phases{
+	return config.Phases{
 		Create: merge(cfg.Create, prof.Create),
 		Sync:   merge(cfg.Sync, prof.Sync),
 		Remove: merge(cfg.Remove, prof.Remove),
 	}
-	return p, cfg.Remove != nil || prof.Remove != nil
 }
 
 func merge(base, prof []config.Step) []config.Step {

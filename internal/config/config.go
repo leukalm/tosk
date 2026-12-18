@@ -56,9 +56,8 @@ func (r *ProfileRules) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// Phases holds the steps of each lifecycle phase. A nil slice means the
-// phase was not declared, which matters for `remove` (defaults to the
-// reverse of `create`).
+// Phases holds the steps of each lifecycle phase. An undeclared `remove`
+// runs no step: removing a worktree then only removes its links.
 type Phases struct {
 	Create []Step `yaml:"create"`
 	Sync   []Step `yaml:"sync"`

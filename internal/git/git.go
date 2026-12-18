@@ -87,7 +87,6 @@ func Passthrough(ctx context.Context, dir string, out, errOut io.Writer, extraEn
 // Worktree is one entry of `git worktree list`.
 type Worktree struct {
 	Path     string
-	Head     string
 	Branch   string // short name, empty when detached or bare
 	Bare     bool
 	Detached bool
@@ -122,8 +121,6 @@ func ParseWorktrees(out string) []Worktree {
 				continue
 			}
 			switch key {
-			case "HEAD":
-				cur.Head = val
 			case "branch":
 				cur.Branch = strings.TrimPrefix(val, "refs/heads/")
 			case "bare":
