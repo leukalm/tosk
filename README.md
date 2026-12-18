@@ -49,8 +49,10 @@ tosk init
 This writes a `.tosk.yml` you commit, and registers Tosk on the repository's `post-checkout` hook, through the hook manager you already use:
 
 - **Lefthook**: a `tosk` command is added to the `post-checkout` hook in `lefthook.yml`, then `lefthook install` is run. If your config already has a `post-checkout` hook, or is TOML or JSON, Tosk leaves it untouched and prints the lines to add.
-- **Husky**: Tosk is appended to `.husky/post-checkout`, which you commit. The starter `.tosk.yml` also copies `.husky/_` into each new worktree: Husky's generated hooks are gitignored, and without them git runs no hook for a worktree added *from* that worktree.
-- **Plain hooks**: Tosk is appended to the existing `post-checkout` script, or creates it.
+- **Husky**: Tosk is added at the top of `.husky/post-checkout`, which you commit. The starter `.tosk.yml` also copies `.husky/_` into each new worktree: Husky's generated hooks are gitignored, and without them git runs no hook for a worktree added *from* that worktree.
+- **Plain hooks**: Tosk is added to the existing `post-checkout` script, right after its `sh` or `bash` shebang, or creates it. A hook written for another interpreter (`node`, `python`…) is left untouched, and Tosk prints the lines to add.
+
+Tosk goes before your own commands, so that they find the files it prepares, and a final `exit` or `exec` cannot skip it. An entry installed by an earlier version stays where it is.
 
 Entries in committed files call `tosk` through `PATH`, and do nothing for teammates who have not installed it. `tosk doctor` checks that the hook is registered and active.
 

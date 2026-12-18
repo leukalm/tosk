@@ -7,6 +7,7 @@ All notable changes to Tosk are listed here. The format follows [Keep a Changelo
 ### Fixed
 
 - Two worktrees added at the same time no longer get the same `index` or `port`: allocations now compare against the worktree list read under the lock.
+- `tosk init` adds Tosk right after the shebang of an existing `post-checkout` script, or at its top when it has none (`.husky/post-checkout`). Appended, it never ran after a final `exit` or `exec`. A hook for another interpreter (`node`, `python`…) is no longer broken by a shell block: Tosk leaves it untouched and prints the lines to add. An existing entry is not moved.
 
 ## [0.2.0] - 2026-11-14
 

@@ -51,7 +51,8 @@ func newInit() *cobra.Command {
 
 With Husky, Tosk is added to .husky/post-checkout. With Lefthook, a
 post-checkout command is added to its config and ` + "`lefthook install`" + ` is run.
-Otherwise Tosk is appended to the post-checkout script git runs.`,
+Otherwise Tosk is added to the post-checkout script git runs, right after
+its shebang. A script that is not sh or bash is left for you to edit.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -111,7 +112,7 @@ Otherwise Tosk is appended to the post-checkout script git runs.`,
 			case hook.Present:
 				fmt.Fprintf(out, "tosk: already in %s%s\n", setup.File, via)
 			case hook.Manual:
-				return fmt.Errorf("could not edit %s: %s", setup.File, setup.ManualSteps())
+				return fmt.Errorf("could not edit %s: %s", setup.File, setup.ManualSteps(exe))
 			}
 			if setup.Manager == hook.Lefthook {
 				if err := lefthookInstall(cmd, main); err != nil {
